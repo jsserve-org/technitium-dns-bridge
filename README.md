@@ -24,6 +24,19 @@ If both services share a Docker network, use the Technitium service name, for ex
 
 Compose tracks `latest` by default. To pin a release or roll back, set `BRIDGE_IMAGE=ghcr.io/jsserve-org/technitium-dns-bridge:sha-<full-commit-sha>` in `.env` with the desired commit. Run `docker compose pull && docker compose up -d` to apply the change.
 
+### Self-signed Technitium HTTPS
+
+The bridge verifies the Technitium certificate by default. If you use a self-signed certificate on a trusted, isolated network, you can opt out in `.env` and recreate the bridge with `docker compose up -d`.
+
+```dotenv
+TECHNITIUM_URL=https://host.docker.internal:53443
+TECHNITIUM_ALLOW_UNTRUSTED_TLS=true
+```
+
+Use the actual HTTPS address and port of your console. If you maintain your own Compose file, add `TECHNITIUM_ALLOW_UNTRUSTED_TLS: "${TECHNITIUM_ALLOW_UNTRUSTED_TLS-false}"` under the bridge's `environment` section.
+
+**This disables certificate and hostname verification for all HTTPS requests to Technitium.** An impersonated server could receive callers' tokens. Prefer a trusted certificate whenever possible. The option has no effect on HTTP, connectivity timeouts, or the client-facing TLS configuration. Remove the setting or use `false` to restore verification.
+
 ## Run with Bun
 
 1. Run `bun install --frozen-lockfile` and `cp .env.example .env`.
@@ -69,6 +82,7 @@ console.log(new URL(url).origin);
 try {
   const r = await fetch(url, {
     method: "POST", body: new URLSearchParams(), redirect: "manual",
+    tls: { rejectUnauthorized: process.env.TECHNITIUM_ALLOW_UNTRUSTED_TLS?.trim().toLowerCase() !== "true" },
     signal: AbortSignal.timeout(5000),
   });
   console.log(r.status, (await r.json().catch(() => null))?.status ?? "no JSON status");
@@ -175,6 +189,8 @@ Use relative names like `www` or `_service._tcp`. For the apex use `@` or `...` 
 - DNSSEC management, transfers, notification, search, statistics, zone settings, and PowerDNS administrative endpoints are outside this subset.
 
 ## Tests
+
+The HTTPS test uses the OpenSSL CLI to create a disposable self-signed certificate.
 
 ```sh
 bun run typecheck

@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     environment:
       TECHNITIUM_URL: "${TECHNITIUM_URL:-http://host.docker.internal:5380}"
+      TECHNITIUM_ALLOW_UNTRUSTED_TLS: "${TECHNITIUM_ALLOW_UNTRUSTED_TLS-false}"
       ERROR_MODE: "${ERROR_MODE-normal}"
     extra_hosts:
       - "host.docker.internal:host-gateway"

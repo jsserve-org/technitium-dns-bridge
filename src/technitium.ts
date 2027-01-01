@@ -56,6 +56,7 @@ export class Technitium {
   constructor(
     private readonly base: string,
     private readonly token: string,
+    private readonly allowUntrustedTls = false,
   ) {}
 
   private async request(path: string, fields: Record<string, string>, records?: string, timeoutMs = 15_000) {
@@ -73,6 +74,7 @@ export class Technitium {
         body: records ?? params,
         signal,
         redirect: "error",
+        tls: { rejectUnauthorized: !this.allowUntrustedTls },
       });
       if (response.status === 401) throw new ApiError(401, "Invalid API key");
       if (response.status === 403) throw new ApiError(403, "Insufficient Technitium permissions");

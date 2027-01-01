@@ -87,6 +87,14 @@ export function parseErrorMode(value?: string): ErrorMode {
   return mode;
 }
 
+export function parseAllowUntrustedTls(value?: string): boolean {
+  const flag = value?.trim().toLowerCase() ?? "false";
+  if (flag !== "true" && flag !== "false") {
+    throw new Error("TECHNITIUM_ALLOW_UNTRUSTED_TLS must be true or false");
+  }
+  return flag === "true";
+}
+
 function jsonError(error: ApiError, isDesec: boolean) {
   if (!isDesec) return Response.json({ error: error.message }, { status: error.status });
   const status = [409, 422].includes(error.status) ? 400 : error.status;
@@ -96,7 +104,7 @@ function jsonError(error: ApiError, isDesec: boolean) {
   );
 }
 
-export function bridge(upstream: string, mode: ErrorMode = "normal") {
+export function bridge(upstream: string, mode: ErrorMode = "normal", allowUntrustedTls = false) {
   const pending = new Map<string, Promise<void>>();
 
   // Keep read/modify/write operations for each zone in order within this process.
@@ -186,7 +194,7 @@ export function bridge(upstream: string, mode: ErrorMode = "normal") {
       const message = isDesec ? "Expected Authorization with a Token credential" : "Missing X-API-Key";
       return jsonError(new ApiError(401, message), isDesec);
     }
-    const client = new Technitium(upstream, token);
+    const client = new Technitium(upstream, token, allowUntrustedTls);
     // Local route and validation errors can occur before a DNS operation authenticates the caller.
     if (mode === "restricted") {
       try {
