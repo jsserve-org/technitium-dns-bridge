@@ -1,0 +1,16 @@
+---
+import { Check, Copy } from "@lucide/astro";
+
+interface Props {
+  code: string;
+  label: string;
+}
+
+const { code, label } = Astro.props;
+---
+
+<div class="code">
+  <pre tabindex="0" role="region" aria-label={label}><code>{code}</code></pre>
+  <button type="button" data-copy aria-label={`Copy ${label}`} hidden><Copy size={20} /><Check size={20} /></button>
+  <span class="status" role="status"></span>
+</div>

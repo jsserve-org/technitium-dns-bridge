@@ -1,0 +1,95 @@
+---
+import Truck from "./Truck.astro";
+
+// One drawing, two compositions. Every coordinate derives from these anchors.
+const shapes = {
+  wide: {
+    w: 896, h: 480, deck: 380, low: 440, tower: 610, top: 24, fan: [236, 764], cables: 10,
+    ramp: [196, 340], home: [146, 112], park: 722, truck: 0.84,
+    shore: [226, 772], house: [798, 98, 118], font: 18,
+  },
+  narrow: {
+    w: 358, h: 296, deck: 214, low: 262, tower: 208, top: 10, fan: [88, 290], cables: 7,
+    ramp: [124, 188], home: [114, 88], park: 256, truck: 0.68,
+    shore: [136, 296], house: [303, 55, 78], font: 14,
+  },
+} as const;
+
+interface Props {
+  shape: keyof typeof shapes;
+}
+
+const { shape } = Astro.props;
+const s = shapes[shape];
+const far = 3000; // The road runs past the column to both edges of the window.
+const [r1, r2] = s.ramp;
+const mid = (r1 + r2) / 2;
+const merge = `H${r1}C${mid} ${s.low} ${mid} ${s.deck} ${r2} ${s.deck}`;
+const clients = [
+  { id: "pdns", name: "PowerDNS", y: s.deck, x: s.park, path: `M${s.home[0]} ${s.deck}H${s.park}` },
+  { id: "desec", name: "deSEC", y: s.low, x: s.home[1], path: `M${s.home[1]} ${s.low}${merge}H${s.park}` },
+];
+
+const cables = Array.from({ length: s.cables }, (_, i) => {
+  const t = i / s.cables;
+  const y = s.top + 10 + t * (s.deck - s.top) * 0.5;
+  const [left, right] = s.fan.map((x) => s.tower + (x - s.tower) * (1 - t));
+  return [left, right].map((foot) => ({ foot, d: `M${foot} ${s.deck}L${s.tower} ${y}` }));
+}).flat();
+
+const [hx, hw, hh] = s.house;
+const unit = hh / 4;
+const plate = s.font * 3.1;
+const plateY = s.deck - s.font * 6.6;
+const waves = [
+  [0.34, 0.3, 0.16], [0.56, 0.3, 0.07], [0.72, 0.3, 0.09],
+  [0.42, 0.62, 0.1], [0.6, 0.62, 0.05], [0.71, 0.62, 0.06],
+] as const;
+---
+
+<svg class:list={["scene", shape]} viewBox={`0 0 ${s.w} ${s.h}`} data-tower={s.tower} data-deck={s.deck} aria-hidden="true">
+  <path class="faint" d={`M${s.shore[0]} ${s.low}V${s.h}M${s.shore[1]} ${s.deck}V${s.h}M${r1 * 0.9} ${s.deck}V${s.low}`}></path>
+  <path
+    class="water"
+    d={waves.map(([x, y, w]) => `M${s.w * x} ${s.low + (s.h - s.low) * y}h${s.w * w}`).join("")}
+  ></path>
+  {cables.map((c) => <path class="cable" d={c.d} data-foot={c.foot} />)}
+  <path class="road" d={`M${-far} ${s.deck}H${s.w + far}M${-far} ${s.low}${merge}`}></path>
+
+  <rect class="rack" x={hx} y={s.deck - hh} width={hw} height={hh} rx="7"></rect>
+  {
+    [0, 1, 2, 3].map((i) => {
+      const y = s.deck - hh + unit * i;
+      return (
+        <>
+          {i > 0 && <path class="faint" d={`M${hx} ${y}h${hw}`} />}
+          <circle class="light on" cx={hx + hw * 0.18} cy={y + unit / 2} r={unit * 0.13} />
+          <path class="slot" d={`M${hx + hw * 0.42} ${y + unit / 2}h${hw * 0.4}`} />
+        </>
+      );
+    })
+  }
+  <text class="label" x={s.w} y={s.deck - hh - s.font * 0.75} font-size={s.font} text-anchor="end">Technitium</text>
+
+  {
+    clients.map((c) => (
+      <g class:list={["client", { active: c.id === "pdns" }]} data-client={c.id}>
+        <rect x="-8" y={c.y - 44} width={c.id === "pdns" ? s.home[0] : s.home[1]} height="44" fill="transparent" />
+        <text class="label" x="0" y={c.y - s.font * 0.75} font-size={s.font}>{c.name}</text>
+      </g>
+    ))
+  }
+  {
+    clients.map((c) => (
+      <g class="truck" data-client={c.id} data-path={c.path} data-scale={s.truck} transform={`translate(${c.x} ${c.y}) scale(${s.truck})`}>
+        <Truck rewritten={c.id === "pdns"} />
+      </g>
+    ))
+  }
+
+  <path class="tower" d={`M${s.tower} ${s.top}V${s.h}`} stroke-width={s.font * 0.6}></path>
+  <g class="plate">
+    <rect x={s.tower - plate / 2} y={plateY} width={plate} height={s.font * 1.7} rx="7"></rect>
+    <text x={s.tower} y={plateY + s.font * 1.17} font-size={s.font * 0.86}>:8081</text>
+  </g>
+</svg>

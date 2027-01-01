@@ -1,0 +1,19 @@
+---
+interface Props {
+  rewritten?: boolean;
+}
+
+const { rewritten = false } = Astro.props;
+---
+
+<g class="vehicle">
+  <rect x="-50" y="-50" width="66" height="40" rx="5" class="body"></rect>
+  <path class:list={["cab", { rewritten }]} d="M21 -10V-37Q21 -40 24 -40H34Q38 -40 40 -36L47 -23Q48 -21 48 -19V-13Q48 -10 45 -10Z"></path>
+  <path class="window" d="M28 -33h6l5 10h-11z"></path>
+  {[-33, 34].map((x) => (
+    <g transform={`translate(${x} -9)`}>
+      <g class="wheel"><circle r="8" /><path d="M-4 0h8M0 -4v8" /></g>
+    </g>
+  ))}
+</g>
+<text class="cargo" transform="translate(-17 -24)" font-size="20">token</text>

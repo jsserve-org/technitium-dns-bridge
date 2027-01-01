@@ -1,0 +1,19 @@
+---
+import { ArrowLeft } from "@lucide/astro";
+import Truck from "../components/Truck.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Page not found | Technitium DNS Bridge" description="This page does not exist." index={false}>
+  <main class="missing">
+    <svg class="scene" viewBox="0 0 528 120" aria-hidden="true">
+      <path class="road" d="M-3000 90H300M420 90H3528"></path>
+      <path class="faint" d="M300 90V120M420 90V120"></path>
+      <path class="water" d="M322 112h34M372 112h26"></path>
+      <g transform="translate(226 90)"><Truck /></g>
+    </svg>
+    <h1>This road doesn’t reach the bridge</h1>
+    <p>There is no page at this address.</p>
+    <a class="button main" href="/"><ArrowLeft size={16} />Go to the homepage</a>
+  </main>
+</Base>

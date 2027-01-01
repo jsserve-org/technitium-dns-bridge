@@ -1,0 +1,203 @@
+---
+import { ArrowDown, ArrowUpRight, Check, Pause, Play } from "@lucide/astro";
+import Base from "../layouts/Base.astro";
+import Code from "../components/Code.astro";
+import Scene from "../components/Scene.astro";
+import Translation from "../components/Translation.astro";
+
+const repo = "https://github.com/jsserve-org/technitium-dns-bridge";
+
+const download = "curl -fsSLO https://raw.githubusercontent.com/jsserve-org/technitium-dns-bridge/main/compose.yaml";
+const env = "TECHNITIUM_URL=http://host.docker.internal:5380";
+const start = "docker compose up -d\ndocker compose logs bridge";
+const pdns = `TOKEN='<your-technitium-token>'
+curl -fsS -H "X-API-Key: $TOKEN" \\
+  http://127.0.0.1:8081/api/v1/servers/localhost/zones`;
+const desec = `TOKEN='<your-technitium-token>'
+curl -fsS -H "Authorization: Token $TOKEN" \\
+  http://127.0.0.1:8081/api/v1/domains/`;
+
+const types = ["A", "AAAA", "CAA", "CNAME", "DNAME", "MX", "NS", "PTR", "SRV", "TXT"];
+const permissions = [
+  ["List zones", "View", "View"],
+  ["Read one zone", "None", "View"],
+  ["Add or replace records", "Modify", "View, Modify"],
+  ["Delete a record set", "None", "View, Delete"],
+  ["Create a zone", "Modify", "View, Modify for initial records"],
+  ["Delete a zone", "Delete", "View, Delete"],
+];
+const clientCan = [
+  "List, create, read and delete zones",
+  "Add, replace and delete record sets",
+  "Find the closest zone for a name with deSEC’s owns_qname filter",
+  "Edit sets through deSEC without losing disabled records",
+];
+const technitiumKeeps = [
+  "SOA records and their serials",
+  "DNSSEC and zone transfers",
+  "Users, tokens and permissions",
+  "Secondary zones, which clients can read but not change",
+  "Every other record type, left alone when you edit a set",
+];
+const links = [
+  ["Source on GitHub", repo],
+  ["Full documentation", `${repo}#readme`],
+  ["Container image", `${repo}/pkgs/container/technitium-dns-bridge`],
+  ["Report an issue", `${repo}/issues`],
+];
+const references = [
+  ["Technitium API", "https://github.com/TechnitiumSoftware/DnsServer/blob/master/APIDOCS.md"],
+  ["PowerDNS zone API", "https://doc.powerdns.com/authoritative/http-api/zone.html"],
+  ["deSEC record API", "https://desec.readthedocs.io/en/latest/dns/rrsets.html"],
+];
+---
+
+<Base
+  title="Technitium DNS Bridge: PowerDNS and deSEC APIs for Technitium"
+  description="Point PowerDNS Authoritative or deSEC API clients at Technitium DNS Server. A small self-hosted bridge that translates each request and stores nothing."
+>
+  <a class="skip button main" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="name" href="/">Technitium DNS Bridge</a>
+    <nav aria-label="Main">
+      <a class="jump" href="#setup">Setup</a>
+      <a class="jump" href="#coverage">Coverage</a>
+      <a class="jump" href="#production">Production</a>
+      <a href={repo}>GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="wrap hero">
+      <div class="intro">
+        <h1><span>Keep your DNS client.</span> <span>Run Technitium.</span></h1>
+        <p>A small HTTP service that lets PowerDNS and deSEC clients manage zones on your Technitium DNS Server.</p>
+        <div class="actions">
+          <a class="button main" href="#setup">Set it up<ArrowDown size={16} /></a>
+          <a class="button" href={repo}>View source<ArrowUpRight size={16} /></a>
+        </div>
+      </div>
+      <div class="stage">
+        <Scene shape="wide" /><Scene shape="narrow" />
+        <button class="button playback" type="button" hidden><Pause size={16} /><Play size={16} /><span>Pause</span></button>
+      </div>
+    </div>
+
+    <Translation />
+
+    <section class="wrap" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Run it with Docker Compose</h2>
+      <p class="description">You need a Technitium server that is already up, and an API token from it. The image runs on Linux, AMD64 and ARM64. You can also <a href={`${repo}#run-with-bun`}>run it with Bun</a>.</p>
+      <ol class="steps">
+        <li>
+          <div><h3>Download the Compose file</h3></div>
+          <Code code={download} label="download command" />
+        </li>
+        <li>
+          <div>
+            <h3>Tell it where Technitium is</h3>
+            <p>Save this as <code>.env</code> next to <code>compose.yaml</code>. Use the web console’s base URL, without <code>/api</code>.</p>
+            <p>Inside the container, <code>127.0.0.1</code> is the bridge itself. On a shared Docker network, use the service name, such as <code>http://dns:5380</code>.</p>
+          </div>
+          <Code code={env} label="environment file" />
+        </li>
+        <li>
+          <div><h3>Start the bridge</h3></div>
+          <Code code={start} label="start commands" />
+        </li>
+        <li>
+          <div>
+            <h3>Point your client at port 8081</h3>
+            <p>Both APIs share the port. Give each client its own Technitium token, then list your zones to check the connection.</p>
+            <p>If your client expects a versioned endpoint, give it <code>http://127.0.0.1:8081/api/v1/</code>.</p>
+          </div>
+          <div class="examples">
+            <h4>PowerDNS, server ID <code>localhost</code></h4>
+            <Code code={pdns} label="PowerDNS example" />
+            <h4>deSEC</h4>
+            <Code code={desec} label="deSEC example" />
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="wrap" id="coverage" aria-labelledby="coverage-title">
+      <h2 id="coverage-title">Ten record types, read and write</h2>
+      <ul class="types">{types.map((t) => <li class="card">{t}</li>)}</ul>
+      <div class="columns">
+        <div>
+          <h3>What clients can do</h3>
+          <ul class="rows">{clientCan.map((item) => <li><Check size={20} />{item}</li>)}</ul>
+        </div>
+        <div>
+          <h3>What stays in Technitium</h3>
+          <ul class="rows">{technitiumKeeps.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" id="production" aria-labelledby="production-title">
+      <h2 id="production-title">Before you put it in production</h2>
+      <div class="notes">
+        <div class="card">
+          <h3>Encrypt the path to Technitium</h3>
+          <p>Tokens travel in plaintext over HTTP. Keep that hop on a trusted network or use an HTTPS console URL. Certificates are verified by default.</p>
+        </div>
+        <div class="card">
+          <h3>Read again after a failed write</h3>
+          <p>Updates are not transactional. Batches are validated first, but a failed upstream call can leave earlier changes in place.</p>
+        </div>
+        <div class="card">
+          <h3>Run one bridge per server</h3>
+          <p>Writes queue per zone inside a single process. A second bridge, or anyone editing in the console, can race with it.</p>
+        </div>
+        <div class="card">
+          <h3>Require a token on every route</h3>
+          <p>Set <code>ERROR_MODE=restricted</code> and requests without a valid token get an empty 403, including on <code>/healthz</code>.</p>
+        </div>
+      </div>
+
+      <h3 class="permissions">Permissions to grant each token’s user</h3>
+      <p class="description">For everyday record changes, grant View and Modify on the Zones section, plus View, Modify and Delete on the zones you want managed. Leave section Delete off to prevent zone deletion.</p>
+      <table>
+        <thead><tr><th scope="col">Operation</th><th scope="col">Zones section</th><th scope="col">The zone itself</th></tr></thead>
+        <tbody>{permissions.map(([name, section, zone]) => <tr><th scope="row">{name}</th><td>{section}</td><td>{zone}</td></tr>)}</tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p class="name">Technitium DNS Bridge</p>
+    <nav aria-label="Project">{links.map(([name, href]) => <a href={href}>{name}</a>)}</nav>
+    <nav aria-label="API references">{references.map(([name, href]) => <a href={href}>{name}</a>)}</nav>
+  </footer>
+</Base>
+
+<script>
+  import "../scripts/bridge";
+  import "../scripts/entrances";
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    const code = button.parentElement?.querySelector("code");
+    const status = button.parentElement?.querySelector(".status");
+    if (!code || !status) continue;
+    button.hidden = false;
+    let reset = 0;
+    button.addEventListener("click", async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        status.textContent = "Copied";
+        button.classList.add("done");
+      } catch {
+        // Clipboard access needs HTTPS, so leave the text selected for a manual copy.
+        getSelection()?.selectAllChildren(code);
+        status.textContent = "Selected";
+      }
+      reset = window.setTimeout(() => {
+        status.textContent = "";
+        button.classList.remove("done");
+      }, 2000);
+    });
+  }
+</script>

@@ -1,0 +1,132 @@
+---
+const clients = [
+  { id: "pdns", name: "PowerDNS", auth: "X-API-Key: <token>" },
+  { id: "desec", name: "deSEC", auth: "Authorization: Token <token>" },
+] as const;
+
+const read = {
+  line: "POST /api/zones/records/get",
+  body: "zone=example.test\ndomain=example.test\nlistZone=true",
+};
+
+const operations = [
+  {
+    id: "list",
+    name: "List zones",
+    pdns: { line: "GET /api/v1/servers/localhost/zones", body: "", reply: "200 with a JSON array of zones" },
+    desec: { line: "GET /api/v1/domains/", body: "", reply: "200 with a JSON array of domains" },
+    calls: [{ line: "POST /api/zones/list", body: "" }],
+  },
+  {
+    id: "set",
+    name: "Set a record",
+    pdns: {
+      line: "PATCH /api/v1/servers/localhost/zones/example.test.",
+      body: `{"rrsets": [{
+  "name": "www.example.test.",
+  "type": "A",
+  "changetype": "REPLACE",
+  "ttl": 300,
+  "records": [{"content": "192.0.2.10"}]
+}]}`,
+      reply: "204 with an empty body",
+    },
+    desec: {
+      line: "PATCH /api/v1/domains/example.test/rrsets/",
+      body: `[{
+  "subname": "www",
+  "type": "A",
+  "ttl": 300,
+  "records": ["192.0.2.10"]
+}]`,
+      reply: "200 with the saved record set, read back from Technitium",
+    },
+    calls: [
+      read,
+      {
+        line: "POST /api/zones/import?zone=example.test&overwrite=true&overwriteZone=false&overwriteSoaSerial=false",
+        body: "www.example.test. 300 IN A 192.0.2.10",
+      },
+    ],
+  },
+  {
+    id: "delete",
+    name: "Delete a record",
+    pdns: {
+      line: "PATCH /api/v1/servers/localhost/zones/example.test.",
+      body: `{"rrsets": [{
+  "name": "www.example.test.",
+  "type": "A",
+  "changetype": "DELETE"
+}]}`,
+      reply: "204 with an empty body",
+    },
+    desec: {
+      line: "DELETE /api/v1/domains/example.test/rrsets/www/A/",
+      body: "",
+      reply: "204 with an empty body",
+    },
+    calls: [
+      read,
+      {
+        line: "POST /api/zones/records/delete",
+        body: "zone=example.test\ndomain=www.example.test\ntype=A\nipAddress=192.0.2.10",
+      },
+    ],
+  },
+] as const;
+---
+
+<section class="wrap translation" aria-labelledby="translation-title">
+  <h2 id="translation-title">The token crosses unchanged. The request gets rewritten.</h2>
+  <form class="controls" autocomplete="off">
+    <fieldset>
+      <legend>Client</legend>
+      {clients.map((c, i) => (
+        <label><input type="radio" name="client" value={c.id} id={`client-${c.id}`} checked={i === 0} /><span>{c.name}</span></label>
+      ))}
+    </fieldset>
+    <fieldset>
+      <legend>Request</legend>
+      {operations.map((o) => (
+        <label><input type="radio" name="operation" value={o.id} id={`operation-${o.id}`} checked={o.id === "set"} /><span>{o.name}</span></label>
+      ))}
+    </fieldset>
+  </form>
+
+  <div class="sides">
+    <div class="card">
+      <h3>Your client sends</h3>
+      <div class="messages">
+        {operations.map((o) => clients.map((c) => (
+          <div class="message" data-operation={o.id} data-client={c.id}>
+            <p class="line">{o[c.id].line}</p>
+            <p class="auth">{c.auth}</p>
+            {o[c.id].body && <pre>{o[c.id].body}</pre>}
+          </div>
+        )))}
+      </div>
+    </div>
+    <div class="card">
+      <h3>Technitium receives</h3>
+      <div class="messages">
+        {operations.map((o) => (
+          <div class="message" data-operation={o.id}>
+            {o.calls.map((call) => (
+              <div class="call">
+                <p class="line">{call.line.split("&").map((part, i) => <>{i > 0 && <><wbr />&amp;</>}{part}</>)}</p>
+                <p class="auth">Authorization: Bearer &lt;token&gt;</p>
+                {call.body && <pre>{call.body}</pre>}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+  <div class="messages replies">
+    {operations.map((o) => clients.map((c) => (
+      <p class="message" data-operation={o.id} data-client={c.id}>Your client gets back <strong>{o[c.id].reply}</strong>.</p>
+    )))}
+  </div>
+</section>

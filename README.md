@@ -2,6 +2,8 @@
 
 Point PowerDNS Authoritative or deSEC API v1 clients at this Bun service to manage the same zones and records on Technitium DNS Server. Technitium stores the records, serves DNS, and manages SOA serials. The bridge has no database and listens on HTTP port 8081 by default.
 
+[Explore the interactive API examples](https://powerapi-bridge.agents.ai.yhw.tw/) or [browse the Astro website source](website/).
+
 ## Run with Docker Compose
 
 Download [compose.yaml](compose.yaml) or run these commands from the repository. The bridge connects to an existing Technitium server and publishes both APIs on `127.0.0.1:8081`.
