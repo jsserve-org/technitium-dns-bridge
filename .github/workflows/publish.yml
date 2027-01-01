@@ -24,6 +24,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run typecheck
       - run: bun test
+      - run: docker compose config --quiet
       - run: bun run test:integration
         env:
           TEST_DNS_IMAGE: technitium/dns-server@sha256:eb48ac5c135f4ab936b536f74f853d53e15ab39ef37fdbc9598a089b90d9f245
@@ -52,14 +53,18 @@ jobs:
           docker buildx create --driver docker-container --use
           docker buildx build --platform linux/amd64,linux/arm64 \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:latest" --push .
-      - name: Verify published image
+            --tag "$IMAGE:sha-$GITHUB_SHA" --push .
+      - name: Verify published image with Compose
+        env:
+          ERROR_MODE: restricted
         run: |
-          docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"
-          docker pull "$IMAGE:sha-$GITHUB_SHA"
-          docker run --rm -e TECHNITIUM_URL=http://127.0.0.1:5380 -e ERROR_MODE=restricted \
-            "$IMAGE:sha-$GITHUB_SHA" bun -e '
+          export BRIDGE_IMAGE="$IMAGE:sha-$GITHUB_SHA"
+          docker buildx imagetools inspect "$BRIDGE_IMAGE"
+          docker compose pull bridge
+          docker compose run --rm -T --no-deps bridge bun -e '
               await import("./src/index.ts");
               const res = await fetch("http://127.0.0.1:8081/healthz");
               process.exit(res.status === 403 && (await res.text()) === "" ? 0 : 1);
             '
+      - name: Promote verified image to latest
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:sha-$GITHUB_SHA"

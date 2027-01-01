@@ -2,6 +2,28 @@
 
 Point PowerDNS Authoritative or deSEC API v1 clients at this Bun service to manage the same zones and records on Technitium DNS Server. Technitium stores the records, serves DNS, and manages SOA serials. The bridge has no database and listens on HTTP port 8081 by default.
 
+## Run with Docker Compose
+
+Download [compose.yaml](compose.yaml) or run these commands from the repository. The bridge connects to an existing Technitium server and publishes both APIs on `127.0.0.1:8081`.
+
+```sh
+docker compose up -d
+docker compose logs bridge
+```
+
+By default Compose uses `http://host.docker.internal:5380`. This HTTP connection carries tokens in plaintext. Limit console access to the trusted Docker network or configure an HTTPS endpoint. Inside the container, `127.0.0.1` points to the bridge itself. If you already copied `.env.example`, change its URL before starting Compose.
+
+To require authentication on every route including `/healthz`, save these settings in `.env` next to `compose.yaml` before starting the service.
+
+```dotenv
+TECHNITIUM_URL=http://host.docker.internal:5380
+ERROR_MODE=restricted
+```
+
+If both services share a Docker network, use the Technitium service name, for example `http://dns:5380`. Compose uses `BRIDGE_HOST` and `BRIDGE_PORT` for the host binding and keeps the container port at 8081. Clients supply their tokens per request.
+
+Compose tracks `latest` by default. To pin a release or roll back, set `BRIDGE_IMAGE=ghcr.io/jsserve-org/technitium-dns-bridge:sha-<full-commit-sha>` in `.env` with the desired commit. Run `docker compose pull && docker compose up -d` to apply the change.
+
 ## Run with Bun
 
 1. Run `bun install --frozen-lockfile` and `cp .env.example .env`.
@@ -30,7 +52,7 @@ Set `ERROR_MODE` in `.env` and restart the bridge or recreate the container. Bot
 
 PowerDNS errors use `{"error":"…"}` and deSEC errors use `{"detail":"…"}`. In normal mode local routing and validation can return an error before Technitium checks a supplied token. Restricted mode checks the token with Technitium before routing, adding a session lookup to DNS operations. If verification is unavailable, the bridge returns an empty 403. After verification, permission denials still return JSON 403.
 
-`GET /healthz` is public in normal mode and checks only the bridge process. In restricted mode, configure your health monitor to send either `X-API-Key: <token>` or `Authorization: Token <token>`. A verified token gets HTTP 200 with `{"status":"ok"}`. Missing or rejected credentials and verification outages return an empty 403.
+`GET /healthz` is public in normal mode and checks only the bridge process. In restricted mode, use a dedicated Technitium monitoring user with no Zones permissions. Configure the monitor to send its token via `X-API-Key: <token>` or `Authorization: Token <token>`. A verified token gets HTTP 200 with `{"status":"ok"}`. Missing or rejected credentials and verification outages return an empty 403.
 
 The setting covers bridge responses. Bun can reject requests before the handler runs, including bodies over the 2 MiB limit (HTTP 413).
 
@@ -38,7 +60,7 @@ The setting covers bridge responses. Bun can reject requests before the handler 
 
 Use the same `.env` with a `TECHNITIUM_URL` reachable from the container. For example, use `http://dns:5380` on a shared Docker network where your DNS service is named `dns`. Leave `HOST` unset so the container can accept connections on its published port.
 
-The [GHCR image](https://github.com/jsserve-org/technitium-dns-bridge/pkgs/container/technitium-dns-bridge) supports Linux on AMD64 and ARM64. After the tests pass on `main`, GitHub Actions publishes `latest` and `sha-<full-commit-sha>` tags.
+The [GHCR image](https://github.com/jsserve-org/technitium-dns-bridge/pkgs/container/technitium-dns-bridge) supports Linux on AMD64 and ARM64. After the tests pass on `main`, GitHub Actions publishes the commit tag, smoke-tests it with Compose, then promotes it to `latest`.
 
 ```sh
 image=ghcr.io/jsserve-org/technitium-dns-bridge:latest
@@ -127,7 +149,7 @@ Use relative names like `www` or `_service._tcp`. For the apex use `@` or `...` 
 - Read and write A, AAAA, CAA, CNAME, DNAME, MX, NS, PTR, SRV, and TXT. SOA is read-only. Other types are omitted from responses and rejected on write. Replacing a supported set leaves other types alone. Deleting a zone removes **all** its data.
 - Use one change per name and type in a PATCH. `REPLACE` sets the entire RRset. `DELETE` removes it. `EXTEND` and `PRUNE` take one record each. An empty `REPLACE` deletes the set. Use absolute ASCII or punycode names. The bridge accepts one comment per set and stores it on the first record. It supports disabled records.
 - TXT uses DNS-style quoted strings, each 1–255 bytes. For example, JSON `{"content":"\"first\" \"second\""}` represents two strings in one record. CAA values must be nonempty printable ASCII. Technitium's individual delete endpoint cannot address empty string values reliably.
-- The bridge validates batches before writing and serializes writes per zone within one process. Deletes run individually before a partial zone import. **Updates are not transactional.** After a failed write, read the zone again before retrying. Other writers and additional bridge instances can race. Technitium may remove matching PTRs when deleting A or AAAA records if the token can delete reverse records. Replacing a set can reset Technitium-specific metadata such as expiration or glue.
+- The bridge validates batches before writing and serializes writes per zone within one process. Deletes run individually before a partial zone import. **Updates are not transactional.** After a failed write or dropped connection, read the zone again before retrying. Other writers and additional bridge instances can race. Technitium may remove matching PTRs when deleting A or AAAA records if the token can delete reverse records. Replacing a set can reset Technitium-specific metadata such as expiration or glue.
 - DNSSEC management, transfers, notification, search, statistics, zone settings, and PowerDNS administrative endpoints are outside this subset.
 
 ## Tests
