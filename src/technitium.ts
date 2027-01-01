@@ -58,10 +58,10 @@ export class Technitium {
     private readonly token: string,
   ) {}
 
-  private async request(path: string, fields: Record<string, string>, records?: string) {
+  private async request(path: string, fields: Record<string, string>, records?: string, timeoutMs = 15_000) {
     const params = new URLSearchParams(fields);
     const url = this.base + "/api/" + path + (records ? "?" + params : "");
-    const signal = AbortSignal.timeout(15_000);
+    const signal = AbortSignal.timeout(timeoutMs);
     let body: unknown;
     try {
       const response = await fetch(url, {
@@ -99,8 +99,8 @@ export class Technitium {
     throw new ApiError(502, "Unexpected Technitium response");
   }
 
-  async checkSession() {
-    await this.request("user/session/get", {});
+  async checkSession(timeoutMs?: number) {
+    await this.request("user/session/get", {}, undefined, timeoutMs);
   }
 
   async list() {

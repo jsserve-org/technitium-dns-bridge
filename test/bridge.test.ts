@@ -87,21 +87,54 @@ test("normal mode keeps JSON errors for callers without keys", async () => {
 
 test("restricted mode hides routes and validation errors from anonymous callers", async () => {
   const { restricted, requests } = setup();
-  for (const url of [
+  const urls = [
     "/healthz",
     "/healthz/",
     "/unknown",
     path,
     "/api/v1/domains/",
     "/api/v1/domains/example.test/unknown",
-  ]) {
-    const response = await restricted(new Request("http://bridge" + url));
+  ];
+  const responses = await Promise.all(urls.map((url) => restricted(new Request("http://bridge" + url))));
+  for (const response of responses) {
     expect(response.status).toBe(403);
     expect(response.headers.has("content-type")).toBe(false);
     expect(response.headers.has("www-authenticate")).toBe(false);
     expect(await response.text()).toBe("");
   }
   expect(requests).toHaveLength(0);
+});
+
+test("restricted failures share a deadline while verified requests finish immediately", async () => {
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const auth = request.headers.get("authorization");
+      if (auth === "Bearer slow") await Bun.sleep(3_000);
+      if (auth === "Bearer outage") return new Response(null, { status: 503 });
+      return Response.json({ status: auth === "Bearer rejected" ? "invalid-token" : "ok" });
+    },
+  });
+  servers.push(upstream);
+  const handle = bridge(upstream.url.origin, "restricted");
+  const results = await Promise.all(["", "rejected", "outage", "slow", "valid"].map(async (key) => {
+    const request = new Request("http://bridge/healthz", { headers: { "X-API-Key": key } });
+    const start = performance.now();
+    const response = await handle(request);
+    return { key, response, elapsed: performance.now() - start };
+  }));
+  for (const { key, response, elapsed } of results) {
+    if (key === "valid") {
+      expect(response.status).toBe(200);
+      expect(elapsed).toBeLessThan(1_500);
+    } else {
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("");
+      expect(elapsed).toBeGreaterThanOrEqual(1_950);
+      expect(elapsed).toBeLessThan(2_500);
+    }
+  }
 });
 
 test("restricted health checks require Technitium verification with either API header", async () => {

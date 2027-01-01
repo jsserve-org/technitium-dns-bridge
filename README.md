@@ -52,9 +52,31 @@ Set `ERROR_MODE` in `.env` and restart the bridge or recreate the container. Bot
 
 PowerDNS errors use `{"error":"…"}` and deSEC errors use `{"detail":"…"}`. In normal mode local routing and validation can return an error before Technitium checks a supplied token. Restricted mode checks the token with Technitium before routing, adding a session lookup to DNS operations. If verification is unavailable, the bridge returns an empty 403. After verification, permission denials still return JSON 403.
 
+In restricted mode the bridge aims to return an empty 403 two seconds after receiving the request, whether credentials are missing, rejected, or impossible to verify. The session lookup times out after 1.9 seconds. A slower check can therefore reject a valid token. Successful checks proceed immediately. DNS operations and normal-mode requests keep their 15-second upstream timeout. Network latency, server load, and a token rejected during a later DNS operation can still affect response times.
+
 `GET /healthz` is public in normal mode and checks only the bridge process. In restricted mode, use a dedicated Technitium monitoring user with no Zones permissions. Configure the monitor to send its token via `X-API-Key: <token>` or `Authorization: Token <token>`. A verified token gets HTTP 200 with `{"status":"ok"}`. Missing or rejected credentials and verification outages return an empty 403.
 
 The setting covers bridge responses. Bun can reject requests before the handler runs, including bodies over the 2 MiB limit (HTTP 413).
+
+### Troubleshoot an empty 403
+
+Check the connection from inside the running container without sending a token. This uses the configured console URL and the same session endpoint as the bridge.
+
+```sh
+docker compose exec -T bridge bun -e '
+const url = process.env.TECHNITIUM_URL.replace(/\/+$/, "") + "/api/user/session/get";
+console.log(new URL(url).origin);
+try {
+  const r = await fetch(url, {
+    method: "POST", body: new URLSearchParams(), redirect: "manual",
+    signal: AbortSignal.timeout(5000),
+  });
+  console.log(r.status, (await r.json().catch(() => null))?.status ?? "no JSON status");
+} catch (e) { console.log(e.code ?? e.name); }
+'
+```
+
+On Technitium 15.6.2, `200 invalid-token` confirms the endpoint answered the anonymous request. For a timeout, check the container's route to the console and the firewall. For a redirect, configure the final console URL directly. For a TLS error, check the certificate hostname and the container's trust store.
 
 ## Run with Docker
 

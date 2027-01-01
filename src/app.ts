@@ -69,6 +69,16 @@ function detail(data: Awaited<ReturnType<Technitium["get"]>>, params: URLSearchP
 
 type ErrorMode = "normal" | "restricted";
 
+// Leave time for aborting a slow session lookup before releasing an empty 403.
+const rejectionDelayMs = 2_000;
+const sessionTimeoutMs = rejectionDelayMs - 100;
+
+async function forbidden(started: number) {
+  const remaining = started + rejectionDelayMs - performance.now();
+  if (remaining > 0) await Bun.sleep(Math.ceil(remaining));
+  return new Response(null, { status: 403 });
+}
+
 export function parseErrorMode(value?: string): ErrorMode {
   const mode = value?.trim().toLowerCase() ?? "normal";
   if (mode !== "normal" && mode !== "restricted") {
@@ -161,6 +171,7 @@ export function bridge(upstream: string, mode: ErrorMode = "normal") {
   }
 
   return async (request: Request) => {
+    const started = performance.now();
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "");
     const isHealth = request.method === "GET" && path === "/healthz";
@@ -170,9 +181,8 @@ export function bridge(upstream: string, mode: ErrorMode = "normal") {
       isDesec || (isHealth && request.headers.has("Authorization"))
         ? /^Token\s+([^\s,]+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1]
         : request.headers.get("X-API-Key")?.trim();
-    const forbidden = () => new Response(null, { status: 403 });
     if (!token) {
-      if (mode === "restricted") return forbidden();
+      if (mode === "restricted") return forbidden(started);
       const message = isDesec ? "Expected Authorization with a Token credential" : "Missing X-API-Key";
       return jsonError(new ApiError(401, message), isDesec);
     }
@@ -180,9 +190,9 @@ export function bridge(upstream: string, mode: ErrorMode = "normal") {
     // Local route and validation errors can occur before a DNS operation authenticates the caller.
     if (mode === "restricted") {
       try {
-        await client.checkSession();
+        await client.checkSession(sessionTimeoutMs);
       } catch {
-        return forbidden();
+        return forbidden(started);
       }
       if (isHealth) return Response.json({ status: "ok" });
     }
@@ -192,7 +202,7 @@ export function bridge(upstream: string, mode: ErrorMode = "normal") {
         : await powerdns(request, path, url.searchParams, client);
     } catch (error) {
       if (error instanceof ApiError) {
-        if (mode === "restricted" && error.status === 401) return forbidden();
+        if (mode === "restricted" && error.status === 401) return forbidden(started);
         return jsonError(error, isDesec);
       }
       console.error("Unexpected bridge error", error instanceof Error ? error.name : "Unknown");
